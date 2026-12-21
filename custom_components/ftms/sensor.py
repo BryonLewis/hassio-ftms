@@ -6,6 +6,8 @@ from enum import Enum
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
 from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
+    EntityCategory,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     UnitOfEnergy,
     UnitOfLength,
     UnitOfPower,
@@ -239,7 +241,25 @@ _TRAINING_STATUS = SensorEntityDescription(
     options=[x.name.lower() for x in TrainingStatusCode],
 )
 
+_BELT_STATE = SensorEntityDescription(
+    key="belt_state",
+    device_class=SensorDeviceClass.ENUM,
+    options=[
+        "standby", "starting", "running", "pausing", "paused", "stopped", "sleeping", "unknown"
+    ],
+)
+
+_RSSI = SensorEntityDescription(
+    key="rssi",
+    device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+    native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    state_class=SensorStateClass.MEASUREMENT,
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
 _ENTITIES = {
+    "belt_state": _BELT_STATE,
+    "rssi": _RSSI,
     c.CADENCE_AVERAGE: _CADENCE_AVERAGE,
     c.CADENCE_INSTANT: _CADENCE_INSTANT,
     c.DISTANCE_TOTAL: _DISTANCE_TOTAL,
@@ -286,12 +306,18 @@ async def async_setup_entry(
 
     data = entry.runtime_data
 
+    keys = list(data.sensors)
+    if data.ftms.device_info.get("model") == "URTM041":
+        keys.extend(
+            key for key in ("belt_state", "rssi", c.POWER_OUTPUT) if key not in keys
+        )
+
     entities = [
         FtmsSensorEntity(
             entry=entry,
             description=_ENTITIES[key],
         )
-        for key in data.sensors
+        for key in keys
     ]
 
     async_add_entities(entities)
@@ -304,7 +330,8 @@ class FtmsSensorEntity(FtmsEntity, SensorEntity):
         super().__init__(entry, description)
 
         if (x := self.ftms.get_property(self.key)) is None:
-            x = 0
+            if self.ftms.device_info.get("model") != "URTM041":
+                x = 0
 
         elif isinstance(x, Enum):
             x = x.name.lower()

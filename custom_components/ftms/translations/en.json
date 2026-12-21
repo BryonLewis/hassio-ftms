@@ -48,6 +48,22 @@
   },
   "entity": {
     "sensor": {
+      "belt_state": {
+        "name": "Belt state",
+        "state": {
+          "standby": "Standby",
+          "starting": "Starting",
+          "running": "Running",
+          "pausing": "Pausing",
+          "paused": "Paused",
+          "stopped": "Stopped",
+          "sleeping": "Sleeping",
+          "unknown": "Unknown"
+        }
+      },
+      "rssi": {
+        "name": "Bluetooth signal strength"
+      },
       "cadence_average": {
         "name": "Cadence average"
       },

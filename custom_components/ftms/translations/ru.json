@@ -48,6 +48,22 @@
   },
   "entity": {
     "sensor": {
+      "belt_state": {
+        "name": "Состояние полотна",
+        "state": {
+          "standby": "Ожидание",
+          "starting": "Запуск",
+          "running": "Работа",
+          "pausing": "Замедление",
+          "paused": "Пауза",
+          "stopped": "Остановлено",
+          "sleeping": "Спящий режим",
+          "unknown": "Неизвестно"
+        }
+      },
+      "rssi": {
+        "name": "Уровень сигнала Bluetooth"
+      },
       "cadence_average": {
         "name": "Каденс средний"
       },

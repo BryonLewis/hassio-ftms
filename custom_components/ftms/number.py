@@ -11,6 +11,7 @@ from homeassistant.components.number import (
 from homeassistant.const import UnitOfPower, UnitOfSpeed
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util.unit_conversion import SpeedConverter
 from homeassistant.exceptions import HomeAssistantError
 from pyftms.models import ResultCode
 from pyftms.client import const as c
@@ -67,6 +68,23 @@ async def async_setup_entry(
 
     for desc in _ENTITIES:
         if range_ := ranges_.get(desc.key):
+            if (
+                desc.key == c.TARGET_SPEED
+                and entry.runtime_data.ftms.device_info.get("model") == "URTM041"
+            ):
+                entities.append(
+                    FtmsNumberEntity(
+                        entry=entry,
+                        description=dc.replace(
+                            desc,
+                            native_unit_of_measurement=UnitOfSpeed.MILES_PER_HOUR,
+                            native_min_value=0.6,
+                            native_max_value=4.0,
+                            native_step=0.1,
+                        ),
+                    )
+                )
+                continue
             entities.append(
                 FtmsNumberEntity(
                     entry=entry,
@@ -85,12 +103,25 @@ async def async_setup_entry(
 class FtmsNumberEntity(FtmsEntity, NumberEntity):
     """Representation of FTMS numbers."""
 
+    def __init__(self, entry, description) -> None:
+        super().__init__(entry, description)
+        if self.native_unit_of_measurement == UnitOfSpeed.MILES_PER_HOUR:
+            self._attr_native_value = self.native_min_value
+
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value from HA."""
 
+        requested_value = value
+        if self.native_unit_of_measurement == UnitOfSpeed.MILES_PER_HOUR:
+            value = SpeedConverter.convert(
+                value, UnitOfSpeed.MILES_PER_HOUR, UnitOfSpeed.KILOMETERS_PER_HOUR
+            )
         result = await self.ftms.set_setting(self.key, value)
         if result != ResultCode.SUCCESS:
             raise HomeAssistantError(f"Treadmill setting failed: {result.name}")
+        if self.native_unit_of_measurement == UnitOfSpeed.MILES_PER_HOUR:
+            self._attr_native_value = requested_value
+            self.async_write_ha_state()
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -106,5 +137,14 @@ class FtmsNumberEntity(FtmsEntity, NumberEntity):
             return
 
         if (value := e.event_data.get(key)) is not None:
+            if self.native_unit_of_measurement == UnitOfSpeed.MILES_PER_HOUR:
+                value = round(
+                    SpeedConverter.convert(
+                        value, UnitOfSpeed.KILOMETERS_PER_HOUR, UnitOfSpeed.MILES_PER_HOUR
+                    ),
+                    1,
+                )
+                if not self.native_min_value <= value <= self.native_max_value:
+                    return
             self._attr_native_value = value
             self.async_write_ha_state()
