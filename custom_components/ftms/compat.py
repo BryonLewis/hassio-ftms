@@ -180,7 +180,16 @@ class CompatibleDataUpdater(ftms_client.DataUpdater):
             0x06: TrainingStatusCode.IDLE,
             0x0A: TrainingStatusCode.IDLE,
         }.get(status, TrainingStatusCode.OTHER)
-        update = {"training_status": training_status}
+        belt_state = {
+            0x00: "standby",
+            0x01: "stopped",
+            0x02: "starting",
+            0x03: "running",
+            0x04: "pausing",
+            0x06: "sleeping",
+            0x0A: "paused",
+        }.get(status, "unknown")
+        update = {"training_status": training_status, "belt_state": belt_state}
 
         if len(data) >= 15:
             update.update({
@@ -189,6 +198,9 @@ class CompatibleDataUpdater(ftms_client.DataUpdater):
                 ),
                 "time_elapsed": int.from_bytes(data[5:7], "little"),
                 "distance_total": round(int.from_bytes(data[7:9], "little") * 16.09344),
+                # The related UREVO URTM059 protocol documents this field
+                # in tenths of a kilocalorie (Underfoot PROTOCOL.md).
+                "energy_total": int.from_bytes(data[9:11], "little") / 10,
                 "step_count": int.from_bytes(data[11:13], "little"),
             })
         elif status in (0x00, 0x01, 0x06, 0x0A):
