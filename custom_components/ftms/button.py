@@ -6,6 +6,8 @@ from typing import override
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.exceptions import HomeAssistantError
+from pyftms.models import ResultCode
 from pyftms.client import const as c
 
 from . import FtmsConfigEntry
@@ -46,13 +48,19 @@ class FtmsButtonEntity(FtmsEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Handle the button press."""
         if self.key == c.RESET:
-            await self.ftms.reset()
+            result = await self.ftms.reset()
 
         elif self.key == c.START:
-            await self.ftms.start_resume()
+            result = await self.ftms.start_resume()
 
         elif self.key == c.STOP:
-            await self.ftms.stop()
+            result = await self.ftms.stop()
 
         elif self.key == c.PAUSE:
-            await self.ftms.pause()
+            result = await self.ftms.pause()
+
+        else:
+            return
+
+        if result != ResultCode.SUCCESS:
+            raise HomeAssistantError(f"Treadmill control failed: {result.name}")

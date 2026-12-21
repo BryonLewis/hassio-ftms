@@ -1,12 +1,14 @@
 """Bluetooth compatibility for write-only control points and UREVO E1L."""
 
+import asyncio
 import logging
 
 from bleak.uuids import normalize_uuid_str
 from pyftms import TrainingStatusCode
 from pyftms.client import client as ftms_client
-from pyftms.client.backends.event import UpdateEvent
+from pyftms.client.backends.event import ControlEvent, UpdateEvent
 from pyftms.client.const import CONTROL_POINT_UUID, TREADMILL_DATA_UUID
+from pyftms.models import ControlCode, ControlModel, ResultCode, StopPauseCode
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -19,6 +21,38 @@ class CompatibleBleakClient(ftms_client.BleakClient):
         if services is not None:
             services = [*services, normalize_uuid_str("fff0")]
         super().__init__(*args, services=services, **kwargs)
+        self.urevo_write_characteristic = None
+        self.urevo_status = None
+        self._urevo_reply = None
+        self._urevo_expected_opcode = None
+        self._urevo_command_lock = asyncio.Lock()
+
+    def handle_urevo_reply(self, data):
+        if (
+            len(data) >= 5
+            and data[:2] == b"\x02\x53"
+            and data[-1] == 3
+            and ((sum(data[1:-2]) & 0xFF) ^ 0x5A) == data[-2]
+            and data[2] == self._urevo_expected_opcode
+            and self._urevo_reply is not None
+            and not self._urevo_reply.done()
+        ):
+            self._urevo_reply.set_result(bytes(data))
+
+    async def urevo_command(self, frame, timeout):
+        """Send one recorded command and wait for its vendor acknowledgement."""
+        async with self._urevo_command_lock:
+            self._urevo_expected_opcode = frame[2]
+            self._urevo_reply = asyncio.get_running_loop().create_future()
+            try:
+                write = self.urevo_write_characteristic
+                await self.write_gatt_char(
+                    write, frame, response="write" in write.properties
+                )
+                return await asyncio.wait_for(self._urevo_reply, timeout=timeout)
+            finally:
+                self._urevo_expected_opcode = None
+                self._urevo_reply = None
 
     async def write_gatt_char(self, char_specifier, data, response=None):
         if char_specifier == CONTROL_POINT_UUID and response is True:
@@ -30,6 +64,62 @@ class CompatibleBleakClient(ftms_client.BleakClient):
 
         await super().write_gatt_char(char_specifier, data, response=response)
 
+
+class CompatibleMachineController(ftms_client.MachineController):
+    """Use the recorded vendor commands for the UREVO E1L motor controls."""
+
+    async def write_command(self, cli, code=None, *, timeout=2.0, **kwargs):
+        if getattr(cli, "urevo_write_characteristic", None) is None:
+            return await super().write_command(cli, code, timeout=timeout, **kwargs)
+
+        request = ControlModel(code=code, **kwargs)
+        if request.code == ControlCode.START_RESUME:
+            if cli.urevo_status in (0x02, 0x03):
+                return ResultCode.SUCCESS
+            # The UREVO app capture includes the full start frame and a
+            # separate resume acknowledgement when the belt is paused.
+            if cli.urevo_status == 0x0A:
+                frame = bytes.fromhex("0253090603")
+            elif cli.urevo_status in (0x00, 0x01, 0x06):
+                frame = bytes.fromhex("02530100000000000000000e03")
+            else:
+                return ResultCode.NOT_PERMITTED
+            event_id = "start"
+        elif request.code == ControlCode.STOP_PAUSE:
+            if request.stop_pause == StopPauseCode.STOP:
+                frame = bytes.fromhex("0253030c03")
+                event_id = "stop"
+            else:
+                frame = bytes.fromhex("02530a0703")
+                event_id = "pause"
+        elif request.code == ControlCode.SPEED:
+            # The native target speed is a whole number of tenths of mph.
+            speed = round(request.target_speed / 0.1609344)
+            if not 6 <= speed <= 40:
+                return ResultCode.INVALID_PARAMETER
+            payload = bytes((0x53, 0x02, speed, 0x00))
+            frame = b"\x02" + payload + bytes(((sum(payload) & 0xFF) ^ 0x5A, 0x03))
+            event_id = None
+        else:
+            return await super().write_command(cli, code, timeout=timeout, **kwargs)
+
+        try:
+            reply = await cli.urevo_command(frame, timeout)
+        except TimeoutError:
+            _LOGGER.warning("UREVO command %02x was not acknowledged", frame[2])
+            return ResultCode.FAILED
+
+        if frame[2] == 0x01:
+            acknowledged = len(reply) == 6 and reply[3] > 0
+        else:
+            acknowledged = reply == frame
+        if not acknowledged:
+            _LOGGER.warning("UREVO command %02x was rejected (reply %s)", frame[2], reply.hex())
+            return ResultCode.FAILED
+
+        if event_id is not None:
+            self._cb(ControlEvent(event_id=event_id, event_source="callback"))
+        return ResultCode.SUCCESS
 
 
 class CompatibleDataUpdater(ftms_client.DataUpdater):
@@ -52,15 +142,25 @@ class CompatibleDataUpdater(ftms_client.DataUpdater):
         if model.decode(errors="replace").strip("\x00 ") != "URTM041":
             return
 
+        cli.urevo_write_characteristic = write
+        self._urevo_cli = cli
         await cli.start_notify(notify, self._on_urevo_status)
         # URTM041 status-stream request from the device captures at
         # https://github.com/blak3r/treadspan/tree/main/protocol-analysis/urevo-E1L.
         await cli.write_gatt_char(
             write, bytes.fromhex("02510b03"), response="write" in write.properties
         )
+        # The same app capture queries device information before motor control.
+        await cli.write_gatt_char(
+            write, bytes.fromhex("0250030903"), response="write" in write.properties
+        )
         _LOGGER.debug("Requested UREVO status stream")
 
     def _on_urevo_status(self, characteristic, data):
+        if data[:2] == b"\x02\x53":
+            self._urevo_cli.handle_urevo_reply(data)
+            return
+
         # URTM041 frame layout and checksum, documented at
         # https://github.com/marcuspuchalla/trot/blob/main/crates/trot-core/src/drivers/urevo.rs.
         # Wire units are tenths of mph and hundredths of a mile.
@@ -70,6 +170,7 @@ class CompatibleDataUpdater(ftms_client.DataUpdater):
             return
 
         status = data[2]
+        self._urevo_cli.urevo_status = status
         training_status = {
             0x00: TrainingStatusCode.IDLE,
             0x01: TrainingStatusCode.POST_WORKOUT,
@@ -108,3 +209,4 @@ def install_compatibility_patch():
     """Use the compatible client only for connections created by pyftms."""
     ftms_client.BleakClient = CompatibleBleakClient
     ftms_client.DataUpdater = CompatibleDataUpdater
+    ftms_client.MachineController = CompatibleMachineController
