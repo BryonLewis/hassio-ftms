@@ -68,7 +68,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: FtmsConfigEntry) -> bool
         )
 
     except pyftms.NotFitnessMachineError:
-        raise ConfigEntryNotReady(translation_key="ftms_error")
+        # URTM041 sometimes advertises the FTMS UUID without its service data.
+        # The existing entry records the model discovered during pairing.
+        if "URTM041" not in entry.title.split():
+            raise ConfigEntryNotReady(translation_key="ftms_error")
+        ftms = pyftms.get_client(
+            srv_info.device,
+            pyftms.MachineType.TREADMILL,
+            on_disconnect=_on_disconnect,
+        )
 
     coordinator = DataCoordinator(hass, ftms)
 

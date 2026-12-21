@@ -30,6 +30,7 @@ from pyftms import (
     get_machine_type_from_service_data,
 )
 
+from .compat import install_compatibility_patch
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -199,6 +200,7 @@ class FTMSConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if self._ftms is None:
             info = self._ble_info
+            install_compatibility_patch()
             self._ftms = get_client(info.device, info.advertisement)
 
         uncompleted_task: asyncio.Task[None] | None = None

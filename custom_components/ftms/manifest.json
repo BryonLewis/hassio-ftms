@@ -23,5 +23,5 @@
   "requirements": [
     "pyftms==0.4.10"
   ],
-  "version": "0.24.7"
+  "version": "0.24.8"
 }
