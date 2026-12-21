@@ -11,6 +11,8 @@ from homeassistant.components.number import (
 from homeassistant.const import UnitOfPower, UnitOfSpeed
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.exceptions import HomeAssistantError
+from pyftms.models import ResultCode
 from pyftms.client import const as c
 
 from . import FtmsConfigEntry
@@ -86,7 +88,9 @@ class FtmsNumberEntity(FtmsEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value from HA."""
 
-        await self.ftms.set_setting(self.key, value)
+        result = await self.ftms.set_setting(self.key, value)
+        if result != ResultCode.SUCCESS:
+            raise HomeAssistantError(f"Treadmill setting failed: {result.name}")
 
     @callback
     def _handle_coordinator_update(self) -> None:
