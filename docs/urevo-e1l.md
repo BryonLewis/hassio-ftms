@@ -35,3 +35,13 @@ The E1L can acknowledge standard FTMS commands without moving the belt. For a co
 The Start action is tested against the physical URTM041 and produces the start countdown and approximately 0.6 mph belt speed. Resume, pause, stop and speed frames were derived from the same model's capture, and each acknowledgement path was tested against the recorded frames; physical testing is recommended for each control. The hardware power switch and a dedicated standby wake command are separate device behaviors. Standard FTMS devices continue through the original controller.
 
 Capture source: [UREVO mobile-app Bluetooth recording](https://github.com/blak3r/treadspan/blob/main/protocol-analysis/urevo-E1L/urevo-with-urevo-mobile-app.pcapng).
+
+## Speed units and additional sensors
+
+For the URTM041 the target-speed number uses 0.6–4.0 mph in 0.1 mph steps. Values are converted to the existing pyftms km/h interface before the vendor motor command is generated. The existing speed sensor can display mph based on Home Assistant's unit settings.
+
+The integration also exposes the vendor belt state (standby, starting, running, pausing, paused, stopped and sleeping), Bluetooth signal strength, and an advertised power-output sensor. Power output is unknown until the treadmill supplies a value. Missing sensor data remains unknown rather than silently becoming zero. The calorie value is interpreted as tenths of a kilocalorie based on a related UREVO firmware capture; verify it against the URTM041 console before relying on calorie totals.
+
+Daily and monthly workout aggregation belongs in Home Assistant helpers or another recording application. The integration supplies current-session counters, which can reset when a new workout starts. For multiple workouts, accumulate increases and handle counter resets, then calculate time-weighted average speed as recorded distance divided by total recorded walking time.
+
+Related calorie-field reference: [Underfoot protocol notes](https://github.com/TechHQUSA/underfoot/blob/main/PROTOCOL.md).
