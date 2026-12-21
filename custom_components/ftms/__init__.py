@@ -17,6 +17,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
+from .compat import install_compatibility_patch
 from .const import DOMAIN
 from .coordinator import DataCoordinator
 from .models import FtmsData
@@ -45,6 +46,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: FtmsConfigEntry) -> boo
 
 async def async_setup_entry(hass: HomeAssistant, entry: FtmsConfigEntry) -> bool:
     """Set up device from a config entry."""
+
+    install_compatibility_patch()
 
     address: str = entry.data[CONF_ADDRESS]
 
