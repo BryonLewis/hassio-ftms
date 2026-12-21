@@ -19,3 +19,19 @@ During reconnection, the device sometimes broadcasts the FTMS service UUID witho
 References:
 - [TreadSpan E1L captures](https://github.com/blak3r/treadspan/tree/main/protocol-analysis/urevo-E1L)
 - [Trot URTM041 frame and checksum analysis](https://github.com/marcuspuchalla/trot/blob/main/crates/trot-core/src/drivers/urevo.rs)
+
+## Motor controls on URTM041
+
+The E1L can acknowledge standard FTMS commands without moving the belt. For a confirmed URTM041 with the vendor service enabled, the integration uses command frames captured from the UREVO mobile app and waits for the matching acknowledgement over FFF1. Commands are serialized, and a rejected or missing acknowledgement is reported to Home Assistant.
+
+| Action | Vendor command family |
+| --- | --- |
+| Start from standby | `0x53 / 0x01` |
+| Resume from pause | `0x53 / 0x09` |
+| Set speed | `0x53 / 0x02` (tenths of mph) |
+| Pause | `0x53 / 0x0A` |
+| Stop | `0x53 / 0x03` |
+
+The Start action is tested against the physical URTM041 and produces the start countdown and approximately 0.6 mph belt speed. Resume, pause, stop and speed frames were derived from the same model's capture, and each acknowledgement path was tested against the recorded frames; physical testing is recommended for each control. The hardware power switch and a dedicated standby wake command are separate device behaviors. Standard FTMS devices continue through the original controller.
+
+Capture source: [UREVO mobile-app Bluetooth recording](https://github.com/blak3r/treadspan/blob/main/protocol-analysis/urevo-E1L/urevo-with-urevo-mobile-app.pcapng).
