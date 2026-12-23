@@ -45,3 +45,22 @@ The integration also exposes the vendor belt state (standby, starting, running, 
 Daily and monthly workout aggregation belongs in Home Assistant helpers or another recording application. The integration supplies current-session counters, which can reset when a new workout starts. For multiple workouts, accumulate increases and handle counter resets, then calculate time-weighted average speed as recorded distance divided by total recorded walking time.
 
 Related calorie-field reference: [Underfoot protocol notes](https://github.com/TechHQUSA/underfoot/blob/main/PROTOCOL.md).
+
+## Live workout tiles
+
+Set the Distance tile's state content to `distance_miles` and the Elapsed time tile's to `elapsed_hms`. Replace the example entity IDs with yours.
+
+```yaml
+type: horizontal-stack
+cards:
+  - type: tile
+    entity: sensor.treadmill_distance_total
+    name: Distance
+    state_content: distance_miles
+  - type: tile
+    entity: sensor.treadmill_time_elapsed
+    name: Elapsed time
+    state_content: elapsed_hms
+```
+
+The tiles show values such as `1.48 mi` and `00:31:41`. Keep using the numeric sensor states for history, automations and totals.
