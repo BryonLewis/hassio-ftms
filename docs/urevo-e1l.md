@@ -64,3 +64,24 @@ cards:
 ```
 
 The tiles show values such as `1.48 mi` and `00:31:41`. Keep using the numeric sensor states for history, automations and totals.
+
+## Single-tap controls and saved speed
+
+These optional Home Assistant examples target the URTM041 with the speed number in mph. The integration alone does not install them.
+
+1. Copy [urevo-speed.yaml](../examples/urevo-speed.yaml) to your Home Assistant configuration directory. Match the treadmill button, belt state and speed entity IDs to your installation in both example files.
+2. Include the file under your existing Home Assistant packages and restart after checking the configuration.
+
+   ```yaml
+   homeassistant:
+     packages:
+       urevo_speed: !include urevo-speed.yaml
+   ```
+
+3. Add the [controls section](../examples/urevo-controls.yaml) to the `sections` list of a Sections dashboard view. Replace any existing controls for the same entities.
+
+**A single tap on Start / Resume or its icon starts the belt without a confirmation dialog.** Check the belt and saved speed before tapping. Only give dashboard access to people who can operate the treadmill safely.
+
+Set the slider between 0.6 and 4.0 mph. It restores the previous selection after a restart. While idle, changing the slider only saves the target. While running, it also sends the target to the treadmill. The dashboard start script waits up to 15 seconds for the running state before applying the saved speed. Pause and Stop call the device directly. Starting with a physical remote bypasses this script.
+
+Daily and monthly distance charts based on hourly statistics may trail the live totals until the next hourly update.

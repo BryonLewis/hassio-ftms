@@ -1,0 +1,69 @@
+input_number:
+  office_treadmill_setpoint:
+    name: Office treadmill set speed
+    min: 0.6
+    max: 4.0
+    step: 0.1
+    mode: slider
+    unit_of_measurement: mph
+    icon: mdi:speedometer
+
+script:
+  office_treadmill_start_at_setpoint:
+    alias: Office treadmill start at saved speed
+    mode: single
+    sequence:
+      - condition: template
+        value_template: "{{ states('sensor.office_treadmill_belt_state') in ['standby','stopped','paused','sleeping'] }}"
+      - action: button.press
+        target:
+          entity_id: button.office_treadmill_start_resume
+      - if: "{{ not is_state('sensor.office_treadmill_belt_state', 'running') }}"
+        then:
+          - wait_for_trigger:
+              - trigger: state
+                entity_id: sensor.office_treadmill_belt_state
+                not_to: starting
+              - trigger: state
+                entity_id:
+                  - button.office_treadmill_stop
+                  - button.office_treadmill_pause
+            timeout: "00:00:15"
+            continue_on_timeout: false
+          - condition: template
+            value_template: "{{ wait.trigger.entity_id == 'sensor.office_treadmill_belt_state' }}"
+      - action: script.office_treadmill_apply_setpoint
+
+  office_treadmill_apply_setpoint:
+    alias: Office treadmill apply saved speed
+    mode: restart
+    sequence:
+      - condition: state
+        entity_id: sensor.office_treadmill_belt_state
+        state: running
+      - condition: template
+        value_template: >-
+          {{ state_attr('number.office_treadmill_speed','unit_of_measurement') == 'mph'
+             and 0.6 <= states('input_number.office_treadmill_setpoint') | float(0) <= 4.0 }}
+      - action: number.set_value
+        target:
+          entity_id: number.office_treadmill_speed
+        data:
+          value: "{{ states('input_number.office_treadmill_setpoint') | float }}"
+
+automation:
+  - id: office_treadmill_adjust_setpoint
+    alias: Office treadmill adjust speed while running
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: input_number.office_treadmill_setpoint
+        not_from: [unknown, unavailable]
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.from_state is not none and is_number(trigger.from_state.state) and is_number(trigger.to_state.state) }}"
+      - condition: state
+        entity_id: sensor.office_treadmill_belt_state
+        state: running
+    actions:
+      - action: script.office_treadmill_apply_setpoint

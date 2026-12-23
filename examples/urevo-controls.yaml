@@ -1,0 +1,76 @@
+type: grid
+cards:
+- type: tile
+  entity: button.office_treadmill_start_resume
+  name: Start / Resume
+  icon: mdi:play
+  color: green
+  grid_options:
+    columns: 4
+    rows: auto
+  hide_state: true
+  vertical: true
+  tap_action:
+    action: perform-action
+    perform_action: script.office_treadmill_start_at_setpoint
+  icon_tap_action:
+    action: perform-action
+    perform_action: script.office_treadmill_start_at_setpoint
+  hold_action:
+    action: none
+- type: tile
+  entity: button.office_treadmill_pause
+  name: Pause
+  icon: mdi:pause
+  color: amber
+  grid_options:
+    columns: 4
+    rows: auto
+  hide_state: true
+  vertical: true
+  tap_action:
+    action: perform-action
+    perform_action: button.press
+    target:
+      entity_id: button.office_treadmill_pause
+  icon_tap_action:
+    action: perform-action
+    perform_action: button.press
+    target:
+      entity_id: button.office_treadmill_pause
+  hold_action:
+    action: none
+- type: tile
+  entity: button.office_treadmill_stop
+  name: Stop
+  icon: mdi:stop
+  color: red
+  grid_options:
+    columns: 4
+    rows: auto
+  hide_state: true
+  vertical: true
+  tap_action:
+    action: perform-action
+    perform_action: button.press
+    target:
+      entity_id: button.office_treadmill_stop
+  icon_tap_action:
+    action: perform-action
+    perform_action: button.press
+    target:
+      entity_id: button.office_treadmill_stop
+  hold_action:
+    action: none
+- type: tile
+  entity: input_number.office_treadmill_setpoint
+  name: Saved speed
+  icon: mdi:speedometer
+  color: indigo
+  grid_options:
+    columns: 12
+    rows: auto
+  features:
+  - type: numeric-input
+    style: slider
+  features_position: bottom
