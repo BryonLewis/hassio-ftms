@@ -338,6 +338,20 @@ class FtmsSensorEntity(FtmsEntity, SensorEntity):
 
         self._attr_native_value = x
 
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Expose tile labels without changing numeric workout counters."""
+        value = self.native_value
+        if value is None:
+            return None
+        if self.key == c.DISTANCE_TOTAL:
+            return {"distance_miles": f"{value / 1609.344:.2f} mi"}
+        if self.key == c.TIME_ELAPSED:
+            minutes, seconds = divmod(int(value), 60)
+            hours, minutes = divmod(minutes, 60)
+            return {"elapsed_hms": f"{hours:02d}:{minutes:02d}:{seconds:02d}"}
+        return None
+
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
