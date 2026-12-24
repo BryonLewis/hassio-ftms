@@ -6,6 +6,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from pyftms import FitnessMachine
 
 from .coordinator import DataCoordinator
+from .history import History
 
 
 @dc.dataclass(frozen=True, kw_only=True)
@@ -18,3 +19,4 @@ class FtmsData:
     ftms: FitnessMachine
     coordinator: DataCoordinator
     sensors: list[str]
+    history: History | None = None
