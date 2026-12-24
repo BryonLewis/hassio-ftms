@@ -21,6 +21,21 @@ Device view example for `FitShow FS-BT-D2 Indoor bike` fitness machine:
 
 ![image](images/main.png)
 
+## UREVO URTM041 workout calendar
+
+Upgrade this fork using the installation steps below and restart Home Assistant.
+Under the treadmill device, find **Workouts** and select it in a Calendar card
+alongside any other workout calendars. The calendar is read-only. Open an event
+for active duration, distance, steps, estimated calories and average/peak speed.
+The calendar is normally off because only completed sessions appear.
+
+Recording starts with live running telemetry, not earlier aggregate totals.
+Stop, standby or sleep closes a session; pauses stay in the same session.
+Sessions shorter than 30 active seconds are ignored. History is local to the
+config entry and independent of Recorder retention. While running, checkpoints
+are scheduled every 30 seconds. After a disconnect, the next update closes a
+stale running session at its last observation after a gap of ten minutes.
+
 ## Installation
 
 ### HACS

@@ -24,6 +24,7 @@ from .models import FtmsData
 
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
+    Platform.CALENDAR,
     Platform.NUMBER,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -39,6 +40,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FtmsConfigEntry) -> boo
 
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.ftms.disconnect()
+        await entry.runtime_data.coordinator.recorder.async_close()
         bluetooth.async_rediscover_address(hass, entry.runtime_data.ftms.address)
 
     return unload_ok
@@ -107,7 +109,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: FtmsConfigEntry) -> bool
         **ftms.device_info,
     )
 
+    recorder = coordinator.recorder
+    if ftms.device_info.get("model") == "URTM041":
+        try:
+            await recorder.async_start(hass, entry)
+        except Exception:
+            _LOGGER.exception("Workout history unavailable; continuing without calendar")
+            recorder.closed = True
+    else:
+        recorder.closed = True
+    recorder.pending.clear()
+
     entry.runtime_data = FtmsData(
+        history=recorder.history if not recorder.closed else None,
         entry_id=entry.entry_id,
         unique_id=unique_id,
         device_info=device_info,
@@ -145,6 +159,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FtmsConfigEntry) -> bool
         """Close the connection."""
 
         await ftms.disconnect()
+        await recorder.async_close()
 
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_hass_stop_handler)
